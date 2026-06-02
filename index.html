@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise MQ Topology Visualizer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Vis-Network -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #mynetwork {
+            width: 100%;
+            height: 100%;
+            background-color: #0b1120; /* Nền tối hơn để nổi bật hiệu ứng ánh sáng */
+            border-radius: 0.5rem;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.2);
+        }
+        textarea::-webkit-scrollbar { width: 8px; height: 8px; }
+        textarea::-webkit-scrollbar-track { background: #334155; border-radius: 4px; }
+        textarea::-webkit-scrollbar-thumb { background: #64748b; border-radius: 4px; }
+        textarea::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        .vis-tooltip {
+            position: absolute;
+            background-color: rgba(15, 23, 42, 0.95) !important;
+            color: #38bdf8 !important;
+            padding: 10px 14px !important;
+            border-radius: 6px !important;
+            font-size: 13px !important;
+            border: 1px solid #1e293b !important;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5) !important;
+            z-index: 1000;
+            font-family: monospace;
+        }
+        
+        /* Hiệu ứng nhấp nháy cho text hướng dẫn */
+        @keyframes pulse-text {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+        .pulse-hint {
+            animation: pulse-text 2s infinite;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-700 py-3 px-6 flex justify-between items-center shadow-md z-10">
+        <div class="flex items-center gap-3">
+            <i class="fa-solid fa-network-wired text-cyan-400 text-2xl"></i>
+            <div>
+                <h1 class="text-xl font-bold text-white tracking-wide">MQ Topology Visualizer</h1>
+                <p class="text-xs text-slate-400">Enterprise Integration Architecture</p>
+            </div>
+        </div>
+        <div class="flex gap-4 items-center">
+            <span class="text-xs text-cyan-400 font-medium pulse-hint mr-4"><i class="fa-solid fa-hand-pointer"></i> Mẹo: Click vào 1 Node bất kỳ để xem tuyến kết nối</span>
+            <button onclick="fitGraph()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium transition duration-150 flex items-center gap-2">
+                <i class="fa-solid fa-compress"></i> Căn giữa (16:9)
+            </button>
+            <button onclick="exportImage()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-2 rounded-md text-sm font-medium transition duration-150 flex items-center gap-2 shadow-lg shadow-cyan-600/20">
+                <i class="fa-solid fa-camera"></i> Chụp ảnh
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+        
+        <!-- Sidebar -->
+        <div class="w-96 bg-slate-900 border-r border-slate-800 flex flex-col shadow-xl z-10">
+            <div class="p-4 border-b border-slate-800">
+                <h2 class="text-sm font-semibold uppercase text-slate-300 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-database"></i> Dữ liệu đầu vào (CSV)
+                </h2>
+                <textarea id="csvInput" class="w-full h-56 bg-slate-950 text-green-400 font-mono text-xs p-3 rounded border border-slate-700 focus:outline-none focus:border-cyan-500 transition-colors whitespace-pre" spellcheck="false">
+LOCAL_QUEUE,REMOTE_QUEUE,REMOTE_QMGR,XMITQ,CHANNELS
+"DMJ.GL.MIR.REPORT","DMJ.GL.MIR.REPORT","QMGR","TX.PRF.TO.DS.3","PRF.TO.DS.3"
+"DMJ.ODS.REPORT","DMJ.REPORT","QMGR","TX.PRF.TO.DS.3","PRF.TO.DS.3"
+"R.CIF.BSMS","CIF.BSMS","BSMS_QMGR","TX.PRF.TO.BSMS","PRF.TO.BSMS"
+"R.CIF.ODS.CFTNEW","CIF.ODS.CFTNEW","QMGR_UAT","TX.PRF.TO.DS","PRF.TO.DS"
+"R.CRCDRATEH.ODS.SSFXHS","CRCDRATEH.ODS.SSFXHS","QMGR_UAT","TX.PRF.TO.DS","PRF.TO.DS"
+"R.DEP.BSMS","DEP.BSMS","BSMS_QMGR","TX.PRF.TO.BSMS","PRF.TO.BSMS"
+"R.DS.PRF.DEP","DS.PRF.DEP","QMGR_UAT","TX.PRF.TO.DS","PRF.TO.DS"
+"R.DS.PRF.TTX","DS.PRF.TTX","QMGR","TX.PRF.TO.DS.2","PRF.TO.DS.2"
+"R.GENERAL.BSMS","GENERAL.BSMS","BSMS_QMGR","TX.PRF.TO.BSMS","PRF.TO.BSMS"
+"R.LN.BSMS","LN.BSMS","BSMS_QMGR","TX.PRF.TO.BSMS","PRF.TO.BSMS"
+"R.LN.ODS.LNTNEW","LN.ODS.LNTNEW","QMGR_UAT","TX.PRF.TO.DS","PRF.TO.DS"
+"R.TTX.BSMS","TTX.BSMS","BSMS_QMGR","TX.PRF.TO.BSMS","PRF.TO.BSMS"
+"R.UTBLOFF.ODS","UTBLOFF.ODS","QMGR_UAT","TX.PRF.TO.DS","PRF.TO.DS"
+"SYSTEM.DEFAULT.REMOTE.QUEUE"," "," "," ",""
+"TTX.GL.MIR.REPORT","DS.PRF.TTX.MIR","QMGR","TX.PRF.TO.DS.3","PRF.TO.DS.3"
+"TTX.ODS.REPORT","TTX.REPORT","QMGR","TX.PRF.TO.DS.3","PRF.TO.DS.3"</textarea>
+                <button onclick="processData()" class="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 px-4 rounded shadow-lg shadow-emerald-600/20 transition-all flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-play"></i> Cập nhật sơ đồ
+                </button>
+            </div>
+            
+            <div class="p-4 flex-1 overflow-y-auto">
+                <h2 class="text-sm font-semibold uppercase text-slate-300 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-list"></i> Chú giải (Legend)
+                </h2>
+                <ul class="space-y-3 text-sm">
+                    <li class="flex items-center gap-3">
+                        <span class="w-8 h-6 rounded bg-blue-600 border-2 border-blue-400 block shadow"></span>
+                        <span class="text-slate-300">Local Queue</span>
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <span class="w-8 h-6 rounded bg-amber-500 border-2 border-amber-300 block shadow"></span>
+                        <span class="text-slate-300">XMITQ</span>
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <span class="w-8 h-6 rounded bg-emerald-500 border-2 border-emerald-300 block shadow"></span>
+                        <span class="text-slate-300">Sender Channel</span>
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <span class="w-8 h-8 rounded-full bg-purple-600 border-2 border-purple-400 block shadow"></span>
+                        <span class="text-slate-300">Remote QMGR</span>
+                    </li>
+                    <li class="flex items-center gap-3">
+                        <span class="w-8 h-6 rounded bg-rose-600 border-2 border-rose-400 block shadow"></span>
+                        <span class="text-slate-300">Remote Queue</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div class="flex-1 p-2 bg-slate-950 relative" id="canvas-wrapper">
+            <div id="mynetwork"></div>
+            <!-- Loading Overlay -->
+            <div id="loading" class="absolute inset-0 bg-slate-950/90 flex items-center justify-center hidden z-20 rounded-lg">
+                <div class="flex flex-col items-center">
+                    <i class="fa-solid fa-circle-notch fa-spin text-cyan-400 text-4xl mb-3"></i>
+                    <p class="text-cyan-100 font-medium tracking-wide">Đang định tuyến dữ liệu...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let network = null;
+        let nodesDataset = new vis.DataSet();
+        let edgesDataset = new vis.DataSet();
+        let allRoutes = []; // Thêm biến toàn cục lưu trữ danh sách các tuyến đường độc lập
+
+        // Thiết kế Compact cho màn 16:9
+        const nodeGroups = {
+            'LOCAL_QUEUE': { shape: 'box', color: { background: '#2563eb', border: '#60a5fa' }, font: { color: 'white', face: 'monospace', size: 12 }, margin: 8 },
+            'XMITQ': { shape: 'box', color: { background: '#d97706', border: '#fcd34d' }, font: { color: 'white', face: 'monospace', size: 12 }, margin: 8 },
+            'CHANNELS': { shape: 'box', color: { background: '#059669', border: '#6ee7b7' }, font: { color: 'white', face: 'monospace', size: 12 }, margin: 8 },
+            'REMOTE_QMGR': { shape: 'ellipse', color: { background: '#7c3aed', border: '#c4b5fd' }, font: { color: 'white', face: 'monospace', size: 13, bold: true }, borderWidth: 2 },
+            'REMOTE_QUEUE': { shape: 'box', color: { background: '#dc2626', border: '#fca5a5' }, font: { color: 'white', face: 'monospace', size: 12 }, margin: 8 }
+        };
+
+        function parseCSVLine(line) {
+            const result = [];
+            let current = "";
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') inQuotes = !inQuotes;
+                else if (char === ',' && !inQuotes) { result.push(current); current = ""; }
+                else current += char;
+            }
+            result.push(current);
+            return result.map(s => s.trim().replace(/^"|"$/g, '').trim());
+        }
+
+        function processData() {
+            const rawData = document.getElementById('csvInput').value.trim();
+            const lines = rawData.split('\n').filter(line => line.trim().length > 0);
+            if (lines.length < 2) return;
+
+            document.getElementById('loading').classList.remove('hidden');
+
+            setTimeout(() => {
+                const headers = parseCSVLine(lines[0]).map(h => h.toUpperCase());
+                const [idxLQ, idxRQ, idxRQM, idxXQ, idxCH] = ['LOCAL_QUEUE', 'REMOTE_QUEUE', 'REMOTE_QMGR', 'XMITQ', 'CHANNELS'].map(h => headers.indexOf(h));
+
+                const nodesMap = new Map();
+                const edgesSet = new Set();
+                
+                allRoutes = []; // Reset danh sách tuyến đường khi render lại
+
+                for (let i = 1; i < lines.length; i++) {
+                    const row = parseCSVLine(lines[i]);
+                    const [lq, rq, rqm, xq, ch] = [row[idxLQ], row[idxRQ], row[idxRQM], row[idxXQ], row[idxCH]];
+                    const chain = [];
+                    const currentRoute = { nodes: new Set(), edges: new Set() }; // Lưu vết từng dòng CSV
+                    
+                    if (lq) chain.push({ id: 'LQ_' + lq, label: lq, group: 'LOCAL_QUEUE', level: 1, title: `Local Queue: ${lq}` });
+                    if (xq) chain.push({ id: 'XQ_' + xq, label: xq, group: 'XMITQ', level: 2, title: `Transmission Queue: ${xq}` });
+                    if (ch) chain.push({ id: 'CH_' + ch, label: ch, group: 'CHANNELS', level: 3, title: `Sender Channel: ${ch}` });
+                    if (rqm) chain.push({ id: 'RQM_' + rqm, label: rqm, group: 'REMOTE_QMGR', level: 4, title: `Remote QMGR: ${rqm}` });
+                    if (rq) chain.push({ id: 'RQ_' + rq, label: rq, group: 'REMOTE_QUEUE', level: 5, title: `Remote Queue: ${rq}` });
+
+                    chain.forEach(node => { 
+                        currentRoute.nodes.add(node.id); // Thêm node vào tuyến hiện tại
+                        if (!nodesMap.has(node.id)) nodesMap.set(node.id, node); 
+                    });
+
+                    for (let j = 0; j < chain.length - 1; j++) {
+                        const edgeId = chain[j].id + '||' + chain[j+1].id;
+                        currentRoute.edges.add(edgeId); // Thêm cạnh vào tuyến hiện tại
+                        edgesSet.add(edgeId);
+                    }
+                    
+                    allRoutes.push(currentRoute); // Lưu lại chuyến hành trình này
+                }
+
+                // Reset Datasets
+                nodesDataset.clear();
+                edgesDataset.clear();
+
+                // Load initial state with default styling
+                nodesDataset.add(Array.from(nodesMap.values()).map(n => ({
+                    ...n, opacity: 1, shadow: { enabled: true, color: 'rgba(0,0,0,0.5)', size: 5, x: 2, y: 2 }
+                })));
+
+                edgesDataset.add(Array.from(edgesSet).map(edgeId => {
+                    const [from, to] = edgeId.split('||');
+                    return { 
+                        id: edgeId, from, to, arrows: 'to',
+                        color: { color: '#475569', opacity: 1 }, width: 1.5,
+                        smooth: { type: 'cubicBezier', forceDirection: 'horizontal', roundness: 0.4 }
+                    };
+                }));
+
+                drawGraph();
+                document.getElementById('loading').classList.add('hidden');
+            }, 50);
+        }
+
+        function drawGraph() {
+            const container = document.getElementById('mynetwork');
+            
+            const options = {
+                nodes: { borderWidth: 1 },
+                groups: nodeGroups,
+                layout: {
+                    hierarchical: {
+                        direction: 'LR',
+                        sortMethod: 'directed',
+                        levelSeparation: 200, // Compact separation
+                        nodeSpacing: 45,      // Compact spacing
+                        treeSpacing: 100
+                    }
+                },
+                physics: { enabled: false }, // Tắt physics để đảm bảo layout gọn gàng tuyệt đối
+                interaction: {
+                    hover: true,
+                    tooltipDelay: 100,
+                    zoomView: true,
+                    dragView: true,
+                    selectable: true
+                }
+            };
+
+            if (network !== null) network.destroy();
+            network = new vis.Network(container, { nodes: nodesDataset, edges: edgesDataset }, options);
+            
+            // Auto fit ngay sau khi vẽ xong
+            network.once("afterDrawing", function() {
+                fitGraph();
+            });
+
+            // Sự kiện Click để Highlight Route
+            network.on("click", function (params) {
+                if (params.nodes.length > 0) {
+                    highlightRoute(params.nodes[0], 'node');
+                } else if (params.edges.length > 0) {
+                    const edge = edgesDataset.get(params.edges[0]);
+                    highlightRoute(edge.id, 'edge');
+                } else {
+                    resetHighlight();
+                }
+            });
+        }
+
+        // Tạo hiệu ứng ánh sáng (Neon Glow) dựa trên Tuyến đường độc lập
+        function highlightRoute(clickedId, type) {
+            let connectedNodes = new Set();
+            let connectedEdges = new Set();
+
+            // Quét qua toàn bộ các dòng CSV (routes), nếu dòng nào chứa Node/Edge được click
+            // thì lấy toàn bộ lộ trình của dòng đó ra để highlight
+            allRoutes.forEach(route => {
+                if ((type === 'node' && route.nodes.has(clickedId)) || 
+                    (type === 'edge' && route.edges.has(clickedId))) {
+                    route.nodes.forEach(n => connectedNodes.add(n));
+                    route.edges.forEach(e => connectedEdges.add(e));
+                }
+            });
+
+            const nodesUpdate = [];
+            nodesDataset.forEach(n => {
+                if (connectedNodes.has(n.id)) {
+                    nodesUpdate.push({
+                        id: n.id, opacity: 1, 
+                        shadow: { enabled: true, color: '#00ffff', size: 25, x: 0, y: 0 } // Cyan Glow
+                    });
+                } else {
+                    nodesUpdate.push({ id: n.id, opacity: 0.15, shadow: false }); // Fade out
+                }
+            });
+
+            const edgesUpdate = [];
+            edgesDataset.forEach(e => {
+                if (connectedEdges.has(e.id)) {
+                    edgesUpdate.push({ id: e.id, color: { color: '#00ffff', opacity: 1 }, width: 3 });
+                } else {
+                    edgesUpdate.push({ id: e.id, color: { color: '#1e293b', opacity: 0.3 }, width: 1 });
+                }
+            });
+
+            nodesDataset.update(nodesUpdate);
+            edgesDataset.update(edgesUpdate);
+        }
+
+        // Khôi phục trạng thái ban đầu
+        function resetHighlight() {
+            const nodesUpdate = [];
+            nodesDataset.forEach(n => {
+                nodesUpdate.push({ id: n.id, opacity: 1, shadow: { enabled: true, color: 'rgba(0,0,0,0.5)', size: 5, x: 2, y: 2 } });
+            });
+
+            const edgesUpdate = [];
+            edgesDataset.forEach(e => {
+                edgesUpdate.push({ id: e.id, color: { color: '#475569', opacity: 1 }, width: 1.5 });
+            });
+
+            nodesDataset.update(nodesUpdate);
+            edgesDataset.update(edgesUpdate);
+        }
+
+        function fitGraph() {
+            if (network) {
+                network.fit({
+                    animation: { duration: 800, easingFunction: "easeOutQuint" }
+                });
+            }
+        }
+
+        function exportImage() {
+            if (!network) return;
+            // Tạm thời reset view để chụp ảnh rõ nét nhất
+            fitGraph(); 
+            setTimeout(() => {
+                const canvas = document.querySelector('#mynetwork canvas');
+                if(canvas) {
+                    const link = document.createElement('a');
+                    link.download = 'mq_topology_export.png';
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                }
+            }, 850);
+        }
+
+        window.addEventListener('load', () => {
+            processData();
+        });
+    </script>
+</body>
+</html>
